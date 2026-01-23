@@ -105,6 +105,21 @@ def register(request):
     )
 
 
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+
+@api_view(["POST", "GET"])
+@permission_classes([IsAuthenticated])
+def logout(request):
+    response = Response({"success": True})
+    response.delete_cookie("access_token")
+    response.delete_cookie("refresh_token")
+    return response
+
+
+
 from .permissions import IsPostOwnerOrAdmin
 
 @api_view(['PUT'])

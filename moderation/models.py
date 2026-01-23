@@ -8,7 +8,7 @@ class Moderator(models.Model):
     communities = models.ManyToManyField(
         Community,
         blank=True,
-        related_name='moderators_link'  # unique to avoid clash
+        related_name='moderator'  # unique to avoid clash
     )
 
     def pending_reports(self):

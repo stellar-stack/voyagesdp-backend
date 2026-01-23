@@ -1,7 +1,7 @@
 
 from django.contrib import admin
 from django.urls import path
-from .views import CustomTokenObtainPairView,CustomTokenRefreshView,register,get_my_profile,get_user_profile,toggle_follow,get_followers,get_following,search_users, update_my_profile
+from .views import CustomTokenObtainPairView,CustomTokenRefreshView, logout,register,get_my_profile,get_user_profile,toggle_follow,get_followers,get_following,search_users, update_my_profile
 
 urlpatterns = [
     path('token/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
@@ -18,5 +18,7 @@ urlpatterns = [
     path('users/<str:username>/following/', get_following, name='user_detail'),
 
     path('users/me/update/', update_my_profile),
+    path("users/logout/", logout, name="logout"),
+
 
 ]

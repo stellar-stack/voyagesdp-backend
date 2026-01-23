@@ -48,7 +48,7 @@ def create_report(request):
     )
 
     # Notify all moderators of the community
-    moderators = post.community.moderators.all()
+    moderators = post.community.moderator.all()
     for mod in moderators:
         Notification.objects.create(
             user=mod.user,
