@@ -18,7 +18,7 @@ urlpatterns = [
     path('users/<str:username>/following/', get_following, name='user_detail'),
 
     path('users/me/update/', update_my_profile),
-    path("users/logout/", logout, name="logout"),
+    path('logout/', logout)
 
 
 ]

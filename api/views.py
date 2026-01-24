@@ -110,13 +110,19 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-@api_view(["POST", "GET"])
+@api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def logout(request):
-    response = Response({"success": True})
-    response.delete_cookie("access_token")
-    response.delete_cookie("refresh_token")
-    return response
+    
+    try:
+        res = Response()
+        res.data = {"success":True}
+        res.delete_cookie('access_token', path='/', samesite='None')
+        res.delete_cookie('refresh_token', path='/', samesite='None')
+        return res
+
+    except:
+        return Response({"success":False})
 
 
 
