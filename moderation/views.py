@@ -5,103 +5,189 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
 
-from .models import Moderator, Report
-from .serializers import ModeratorSerializer, NotificationSerializer, ReportSerializer, ReportCreateSerializer
+from api.models import User
+from .models import Report, Notification
+from .serializers import (
+    ReportSerializer,
+    ReportCreateSerializer,
+    NotificationSerializer
+)
 
-# -------------------
-# Moderator APIs
-# -------------------
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def my_moderator_info(request):
-    """Get info about logged-in moderator"""
-    moderator = get_object_or_404(Moderator, user=request.user)
-    serializer = ModeratorSerializer(moderator)
-    return Response(serializer.data)
+
+# 🔑 SINGLE SOURCE OF TRUTH
+def is_admin(user):
+    return user.role in ["ADMIN", "MODERATOR"]
+
+
 
 
 # -------------------
 # Report APIs
 # -------------------
-# moderation/views.py
-from .models import Notification
+from rest_framework.exceptions import ValidationError
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_report(request):
-    """User reports a post"""
     serializer = ReportCreateSerializer(
-        data=request.data, context={'request': request}
+        data=request.data,
+        context={'request': request}
     )
     serializer.is_valid(raise_exception=True)
-    report = serializer.save(reported_by=request.user)
 
-    post = report.post
-    reported_user = report.reported_user
+    post = serializer.validated_data['post']
+    user = request.user
 
-    # Notify the user whose post was reported
+    # ✅ PREVENT MULTIPLE REPORTS (ADDED)
+    if Report.objects.filter(post=post, reported_by=user).exists():
+        raise ValidationError("You have already reported this post.")
+
+    # ✅ EXISTING LOGIC (UNCHANGED)
+    report = serializer.save(
+        reported_by=user,
+        reported_user=post.user
+    )
+
+    reported_user = post.user
+
+    # 🔔 Notify post owner
     Notification.objects.create(
         user=reported_user,
         post=post,
         notif_type='REPORT_USER',
-        message=f"Your post '{post.caption or post.content[:20]}' was reported."
+        message="Your post has been reported and is under review."
     )
 
-    # Notify all moderators of the community
-    moderators = post.community.moderator.all()
-    for mod in moderators:
+    # 🔔 Notify ALL admins & moderators
+    admins = User.objects.filter(role__in=["ADMIN", "MODERATOR"])
+    for admin in admins:
         Notification.objects.create(
-            user=mod.user,
+            user=admin,
             post=post,
-            notif_type='REPORT_MODERATOR',
-            message=f"New report for post '{post.caption or post.content[:20]}' in your community."
+            notif_type='REPORT_ADMIN',
+            message="A new post report requires review."
         )
 
-    return Response({'success': True, 'report': ReportSerializer(report).data}, status=status.HTTP_201_CREATED)
+    return Response(
+        {
+            "success": True,
+            "report": ReportSerializer(report).data
+        },
+        status=status.HTTP_201_CREATED
+    )
+
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_reports(request):
-    """List reports for communities the moderator manages"""
-    moderator = get_object_or_404(Moderator, user=request.user)
-    reports = Report.objects.filter(
-        post__community__in=moderator.communities.all()
-    ).order_by('-created_at')
-    serializer = ReportSerializer(reports, many=True)
-    return Response(serializer.data)
+    if not is_admin(request.user):
+        return Response(
+            {"detail": "Not authorized"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    reports = (
+        Report.objects
+        .select_related("post", "reported_by", "reported_user")
+        .order_by('-created_at')
+    )
+
+    return Response(ReportSerializer(reports, many=True).data)
+
 
 
 @api_view(['PUT'])
 @permission_classes([IsAuthenticated])
 def resolve_report(request, report_id):
-    """Resolve a report (Moderator/Admin only)"""
-    moderator = get_object_or_404(Moderator, user=request.user)
-    report = get_object_or_404(
-        Report,
-        id=report_id,
-        post__community__in=moderator.communities.all()
-    )
+    if not is_admin(request.user):
+        return Response(
+            {"detail": "Not authorized"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    report = get_object_or_404(Report, id=report_id)
     report.status = 'RESOLVED'
     report.save()
-    serializer = ReportSerializer(report)
-    return Response(serializer.data)
+
+    return Response(ReportSerializer(report).data)
 
 
-# moderation/views.py
-
+# -------------------
+# Notification APIs
+# -------------------
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_notifications(request):
     notifications = request.user.notifications.all()
-    serializer = NotificationSerializer(notifications, many=True)
-    return Response(serializer.data)
+    return Response(NotificationSerializer(notifications, many=True).data)
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def mark_notification_read(request, notif_id):
-    notif = get_object_or_404(Notification, id=notif_id, user=request.user)
+    notif = get_object_or_404(
+        Notification,
+        id=notif_id,
+        user=request.user
+    )
     notif.is_read = True
     notif.save()
-    return Response({'success': True})
+    return Response({"success": True})
 
+
+from posts.models import Post
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_post(request, post_id):
+    if not is_admin(request.user):
+        return Response(
+            {"detail": "Not authorized"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    post = get_object_or_404(Post, id=post_id)
+
+    # ✅ Auto-resolve all reports related to this post
+    Report.objects.filter(post=post, status="PENDING").update(
+        status="RESOLVED"
+    )
+
+    post.delete()
+
+    return Response(
+        {
+            "success": True,
+            "message": "Post deleted and related reports resolved"
+        },
+        status=status.HTTP_200_OK
+    )
+
+
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def suspend_user(request, user_id):
+    if not is_admin(request.user):
+        return Response(
+            {"detail": "Not authorized"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    user = get_object_or_404(User, id=user_id)
+
+    if is_admin(user):
+        return Response(
+            {"detail": "Cannot suspend admin/moderator"},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    user.is_active = False
+    user.save()
+
+    return Response(
+        {"success": True, "message": "User suspended successfully"},
+        status=status.HTTP_200_OK
+    )

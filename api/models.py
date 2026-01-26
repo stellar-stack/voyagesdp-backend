@@ -1,3 +1,4 @@
+from datetime import timezone
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
@@ -45,6 +46,12 @@ class User(AbstractUser):
         choices=USER_ROLE,
         default='USER'
     )
+
+    # ✅ NEW
+    suspended_until = models.DateTimeField(null=True, blank=True)
+
+    def is_suspended(self):
+        return self.suspended_until and self.suspended_until > timezone.now()
 
     def __str__(self):
         return self.username

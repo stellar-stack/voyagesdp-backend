@@ -5,7 +5,8 @@ from rest_framework.permissions import IsAuthenticated,IsAdminUser, AllowAny
 from rest_framework.decorators import api_view, permission_classes,parser_classes
 
 from posts.models import Post
-from posts.serializers import PostSerializer, PostUpdateSerializer  
+from posts.serializers import PostSerializer, PostUpdateSerializer
+from moderation.views import is_admin  
 
 from .serializers import RegisterSerializer, UserAdminSerializer, UserPrivateSerializer, UserPublicSerializer
 from .models import User
@@ -237,3 +238,41 @@ def search_users(request):
     return Response(serializer.data)
 
 
+from django.utils import timezone
+from datetime import timedelta
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def suspend_user(request, user_id):
+    if not is_admin(request.user):
+        return Response(
+            {"detail": "Not authorized"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    user = get_object_or_404(User, id=user_id)
+
+    if is_admin(user):
+        return Response(
+            {"detail": "Cannot suspend admin/moderator"},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    days = int(request.data.get("days", 0))
+
+    if days not in [7, 30]:
+        return Response(
+            {"detail": "Invalid suspension duration"},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    user.suspended_until = timezone.now() + timedelta(days=days)
+    user.save()
+
+    return Response(
+        {
+            "success": True,
+            "message": f"User suspended for {days} days"
+        },
+        status=status.HTTP_200_OK
+    )

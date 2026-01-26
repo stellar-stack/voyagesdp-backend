@@ -17,6 +17,7 @@ class UserPublicSerializer(serializers.ModelSerializer):
             'bio',
             'followers_count',
             'following_count',
+            'role',
         )
 
     def get_followers_count(self, obj):
