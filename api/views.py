@@ -238,7 +238,7 @@ def search_users(request):
     serializer = UserPublicSerializer(
         users,
         many=True,
-        context={'request': request}  # ✅ REQUIRED
+        context={'request': request} 
     )
     return Response(serializer.data)
 
