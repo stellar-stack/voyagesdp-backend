@@ -233,9 +233,15 @@ def get_following(request, username):
 @permission_classes([IsAuthenticated])
 def search_users(request):
     q = request.query_params.get('q', '')
-    users = User.objects.filter(username__icontains=q)
-    serializer = UserPublicSerializer(users, many=True)
+    users = User.objects.filter(username__icontains=q).exclude(id=request.user.id)
+
+    serializer = UserPublicSerializer(
+        users,
+        many=True,
+        context={'request': request}  # ✅ REQUIRED
+    )
     return Response(serializer.data)
+
 
 
 from django.utils import timezone

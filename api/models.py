@@ -47,7 +47,6 @@ class User(AbstractUser):
         default='USER'
     )
 
-    # ✅ NEW
     suspended_until = models.DateTimeField(null=True, blank=True)
 
     def is_suspended(self):
